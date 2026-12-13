@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>UV Scan Skin Maker (12 Skins from Your Albedo & Roughness Scans)</title>
+  <title>UV Scan Skin Maker (25 Skins from Your Albedo & Roughness Scans)</title>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="./three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -14,7 +15,10 @@
       display: grid; grid-template-columns: 380px 1fr; height: 100vh; overflow: hidden;
     }
     @media (max-width: 860px) {
-      body { grid-template-columns: 1fr; grid-template-rows: 360px 1fr; }
+      body { grid-template-columns: 1fr; grid-template-rows: 260px 1fr; }
+      #c3d { touch-action: none; }
+      .btn, label.btn { min-height: 40px; font-size: 0.8rem; }
+      .grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
     }
 
     #left {
@@ -75,7 +79,7 @@
   <canvas id="c3d"></canvas>
   <div class="controls">
     <div style="font-size:1.05rem;font-weight:700;color:#FDE047;" id="lbl-active">Original (Purple Scan)</div>
-    <div class="status-line" id="lbl-status">Using built-in scan preview — load your 2 PNG scans below!</div>
+    <div class="status-line" id="lbl-status">Upload your UV scans and optionally your .GLB/.GLTF game model to preview all 25 skins live on your mesh.</div>
     <div class="btn-row">
       <label class="btn pink">
         📂 1. Load Albedo Scan
@@ -88,14 +92,14 @@
     </div>
     <div class="btn-row">
       <button class="btn dl" onclick="downloadActiveSkin()">⬇ Download Selected UV PNG</button>
-      <button class="btn alt" onclick="downloadAllSkins()">⬇ Download All 12 PNGs</button>
+      <button class="btn alt" onclick="downloadAllSkins()">⬇ Download All 25 PNGs</button>
     </div>
   </div>
 </div>
 
 <div id="right">
   <div class="header">
-    <h1>UV Scan Skin Generator (12 Skins)</h1>
+    <h1>UV Scan Skin Generator (25 Skins)</h1>
     <span>Recolors fur patches while keeping white/black eye islands intact</span>
   </div>
   <div class="grid" id="skin-grid"></div>
@@ -119,7 +123,20 @@ const SKINS = [
   { id: 'berry',    name: 'Berry Pink',      hue: 0.91, satMult: 1.35, lightMult: 1.02 },
   { id: 'cosmic',   name: 'Cosmic Indigo',   hue: 0.69, satMult: 1.40, lightMult: 0.72 },
   { id: 'shadow',   name: 'Shadow Dark',     hue: 0.75, satMult: 0.45, lightMult: 0.34 },
-  { id: 'rainbow',  name: 'Rainbow Prism',   hue: 0.00, satMult: 1.45, lightMult: 1.02, rainbow: true }
+  { id: 'rainbow',  name: 'Rainbow Prism',   hue: 0.00, satMult: 1.45, lightMult: 1.02, rainbow: true },
+  { id: 'lava',      name: 'Lava Orange',     hue: 0.05, satMult: 1.50, lightMult: 0.88 },
+  { id: 'peach',     name: 'Peach Cream',     hue: 0.09, satMult: 1.10, lightMult: 1.10 },
+  { id: 'amber',     name: 'Amber Honey',     hue: 0.11, satMult: 1.30, lightMult: 1.02 },
+  { id: 'lime',      name: 'Lime Zest',       hue: 0.22, satMult: 1.35, lightMult: 1.00 },
+  { id: 'forest',    name: 'Forest Deep',     hue: 0.30, satMult: 1.20, lightMult: 0.80 },
+  { id: 'teal',      name: 'Teal Wave',       hue: 0.48, satMult: 1.30, lightMult: 0.95 },
+  { id: 'sky',       name: 'Sky Blue',        hue: 0.58, satMult: 1.20, lightMult: 1.08 },
+  { id: 'ocean',     name: 'Ocean Deep',      hue: 0.62, satMult: 1.35, lightMult: 0.85 },
+  { id: 'violet',    name: 'Violet Bloom',    hue: 0.78, satMult: 1.40, lightMult: 0.90 },
+  { id: 'magenta',   name: 'Magenta Pop',     hue: 0.86, satMult: 1.45, lightMult: 1.00 },
+  { id: 'rose',      name: 'Rose Blush',      hue: 0.95, satMult: 1.25, lightMult: 1.05 },
+  { id: 'slate',     name: 'Slate Grey',      hue: 0.60, satMult: 0.25, lightMult: 0.55 },
+  { id: 'neon',      name: 'Neon Glow',       hue: 0.16, satMult: 1.60, lightMult: 1.15, rainbow: false }
 ];
 
 function rgbToHsl(r, g, b) {
@@ -373,9 +390,24 @@ window.loadScan = (file, kind) => {
 };
 
 function downloadCanvas(canvas, filename) {
+  const dataUrl = canvas.toDataURL('image/png');
+  const cap = window.Capacitor;
+  if (cap && cap.Plugins && cap.Plugins.Filesystem) {
+    const base64 = dataUrl.split(',')[1];
+    cap.Plugins.Filesystem.writeFile({
+      path: filename,
+      data: base64,
+      directory: cap.Plugins.Filesystem.Directory.Documents,
+      recursive: true
+    }).then(function () {}).catch(function () { fallbackDownload(dataUrl, filename); });
+    return;
+  }
+  fallbackDownload(dataUrl, filename);
+}
+function fallbackDownload(dataUrl, filename) {
   const a = document.createElement('a');
   a.download = filename;
-  a.href = canvas.toDataURL('image/png');
+  a.href = dataUrl;
   a.click();
 }
 
@@ -421,5 +453,40 @@ function animate() {
 }
 animate();
 </script>
-</body>
+
+
+<div id="code-modal" class="code-modal" onclick="if(event.target===this) closeGameCodeModal()">
+  <div class="code-box">
+    <h2>\u26a1️ Use These 25 Skins in Your Three.js Game</h2>
+    <p>1. Save your favorite skin PNGs into your game's textures folder.<br>2. Call <b>applySkinToModel(yourLoadedMesh, 'fire')</b> in your game code to swap skins on your model while keeping its roughness map intact:</p>
+    <textarea id="game-code-text" readonly>function applySkinToModel(mesh, skinName) {
+  const skinMap = {
+    'fire': new THREE.MeshStandardMaterial({ map: null, roughnessMap: mesh.material.roughnessMap, color: 0xff0000 }),
+    'lava': new THREE.MeshStandardMaterial({ map: null, roughnessMap: mesh.material.roughnessMap, color: 0xff6b00 }),
+    'peach': new THREE.MeshStandardMaterial({ map: null, roughnessMap: mesh.material.roughnessMap, color: 0xffd2be }),
+    'amber': new THREE.MeshStandardMaterial({ map: null, roughnessMap: mesh.material.roughnessMap, color: 0xf5a623 }),
+    'lime': new THREE.MeshStandardMaterial({ map: null, roughnessMap: mesh.material.roughnessMap, color: 0xcaffbf }),
+    'forest': new THREE.MeshStandardMaterial({ map: null, roughnessMap: mesh.material.roughnessMap, color: 0x2d5a27 }),
+    'teal': new THREE.MeshStandardMaterial({ map: null, roughnessMap: mesh.material.roughnessMap, color: 0x008080 }),
+    'sky': new THREE.MeshStandardMaterial({ map: null, roughnessMap: mesh.material.roughnessMap, color: 0x87ceeb }),
+    'ocean': new THREE.MeshStandardMaterial({ map: null, roughnessMap: mesh.material.roughnessMap, color: 0x1e90ff }),
+    'violet': new THREE.MeshStandardMaterial({ map: null, roughnessMap: mesh.material.roughnessMap, color: 0x9370db }),
+    'magenta': new THREE.MeshStandardMaterial({ map: null, roughnessMap: mesh.material.roughnessMap, color: 0xdb7093 }),
+    'rose': new THREE.MeshStandardMaterial({ map: null, roughnessMap: mesh.material.roughnessMap, color: 0xff69b4 }),
+    'slate': new THREE.MeshStandardMaterial({ map: null, roughnessMap: mesh.material.roughnessMap, color: 0x2f4f4f }),
+    'neon': new THREE.MeshStandardMaterial({ map: null, roughnessMap: mesh.material.roughnessMap, color: 0x39ff14 })
+  };
+  mesh.traverse(function (object) {
+    if (object.isMesh) {
+      object.material = skinMap[skinName] || object.material;
+    }
+  });
+}
+</textarea>
+    <div class="btn-row">
+      <button class="btn dl" type="button" onclick="copyGameCode()">\u26a1 Copy Snippet</button>
+      <button class="btn alt" type="button" onclick="closeGameCodeModal()">Close</button>
+    </div>
+  </div>
+</div></body>
 </html>
